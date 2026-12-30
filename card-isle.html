@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Card Isle</title>
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}body{margin:0;overflow:hidden;background:#130f2e;color:#fff;font:15px system-ui;touch-action:none}
+canvas{display:block}h1,h2{font-family:'Lilita One',system-ui;font-weight:400;margin:4px 0}
+button,input,select{font:inherit;border-radius:14px;border:2px solid #4b3f94;background:#30276a;color:#fff;padding:11px 14px}
+button{font-weight:800;box-shadow:0 4px 0 #0007}.go{background:#d9f26a;color:#1b1440}button:disabled{opacity:.4}
+.panel{position:fixed;left:10px;right:10px;margin:auto;max-width:440px;background:#221b4af2;border:2px solid #4b3f94;border-radius:22px;padding:14px;max-height:80vh;overflow:auto}
+[hidden]{display:none!important}#make{top:6vh}#make input,#make select,#make button{width:100%;margin:5px 0}
+#hud{position:fixed;top:8px;left:8px;right:8px;display:flex;justify-content:space-between;gap:8px}#who{background:#221b4ad0;border-radius:14px;padding:8px 12px}
+#pad{position:fixed;left:14px;bottom:24px;display:grid;grid-template-columns:repeat(3,56px);gap:6px}#pad button{height:56px;padding:0}
+#fight,#book{bottom:14px}.row{display:flex;gap:6px;flex-wrap:wrap}.row button{flex:1}
+.slots{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.slots div{aspect-ratio:3/4;border:2px dashed #4b3f94;border-radius:10px;padding:4px;font-size:11px;text-align:center}.slots .has{border:2px solid #d9f26a;background:#30276a}
+</style></head><body>
+<div id="make" class="panel"><h1>Card Isle</h1><p>Create your adventurer.</p>
+<input id="name" maxlength="16" placeholder="Name" aria-label="Name">
+<label>Hair <input type="color" id="hair" value="#e8c14d"></label><label>Outfit <input type="color" id="coat" value="#4fb37a"></label>
+<select id="style" aria-label="Power"><option value="0">Ember (hits hard)</option><option value="1">Tide (heals on hit)</option><option value="2">Stone (tough)</option><option value="3">Gale (charges fast)</option></select>
+<button class="go" id="start">Enter the island</button></div>
+<div id="hud" hidden><div id="who"></div><button id="open">📖 Book</button></div>
+<div id="pad" hidden><span></span><button data-k="w">▲</button><span></span><button data-k="a">◀</button><button data-k="s">▼</button><button data-k="d">▶</button></div>
+<div id="book" class="panel" hidden></div>
+<div id="fight" class="panel" hidden><h2 id="foeName"></h2><div id="stats"></div><p id="log" aria-live="polite"></p>
+<div class="row"><button data-m="hit">Strike</button><button data-m="power" class="go">Power</button><button data-m="guard">Guard</button><button data-m="run">Run</button></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const CARDS=['Moon Pearl','Whisper Seed','Glass Compass','Sunken Crown','Echo Shell','Lantern Moth','Iron Feather','Mirror Plum','Storm Jar','Quiet Bell','Root Key','Frost Ink','Amber Door','Paper Whale','Star Salt','Fox Mask','Deep Lens','Sky Anchor','Dream Loom','Island Heart'];
+let me=null,foe=null,busy=false;const keys={};
+try{me=JSON.parse(localStorage.getItem('isle'))}catch(e){}
+const save=()=>{try{localStorage.setItem('isle',JSON.stringify(me))}catch(e){}};
+
+const scene=new THREE.Scene();scene.background=new THREE.Color('#2b2178');scene.fog=new THREE.Fog('#2b2178',30,80);
+const cam=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.1,200),ren=new THREE.WebGLRenderer({antialias:true});
+ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.setSize(innerWidth,innerHeight);document.body.prepend(ren.domElement);
+onresize=()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();ren.setSize(innerWidth,innerHeight)};
+scene.add(new THREE.HemisphereLight('#fff','#335',1));
+function mesh(geo,color,x,y,z,parent=scene){const m=new THREE.Mesh(geo,new THREE.MeshToonMaterial({color}));m.position.set(x,y,z);parent.add(m);return m}
+const box=(w,h,d)=>new THREE.BoxGeometry(w,h,d),ball=r=>new THREE.SphereGeometry(r,16,12),cone=(r,h)=>new THREE.ConeGeometry(r,h,8);
+mesh(new THREE.CylinderGeometry(42,46,2,40),'#3f9a67',0,-1,0);mesh(new THREE.CylinderGeometry(90,90,1,40),'#2d6fb8',0,-2,0);
+for(let i=0;i<70;i++){const a=i*2.4,r=8+i*.47,x=Math.cos(a)*r,z=Math.sin(a)*r;
+ if(i%4){mesh(box(.5,1.6,.5),'#7a4e2d',x,.8,z);mesh(cone(1.4,3),'#1f7a4d',x,3,z)}else mesh(new THREE.DodecahedronGeometry(1.1),'#8d88b8',x,.6,z)}
+function person(hair,coat){const g=new THREE.Group();scene.add(g);
+ mesh(box(.9,1.1,.5),coat,0,1.35,0,g);mesh(ball(.45),'#f1c6a3',0,2.35,0,g);mesh(cone(.55,.6),hair,0,2.85,0,g);
+ [-.25,.25].forEach(x=>mesh(box(.3,.8,.35),'#2a2455',x,.4,0,g));[-.62,.62].forEach(x=>mesh(box(.25,.9,.3),coat,x,1.35,0,g));
+ [-.16,.16].forEach(x=>mesh(ball(.06),'#111',x,2.4,.42,g));return g}
+const spot=i=>{const a=i*1.9+1,r=6+(i*7)%31;return[Math.cos(a)*r,Math.sin(a)*r]};
+const items=CARDS.map((n,i)=>{const[x,z]=spot(i);return mesh(box(.8,1.1,.08),i===19?'#ff6fae':'#d9f26a',x,1.2,z)});
+const NAMES=['Bramble Imp','Lantern Ogre','Tide Serpent','Hollow Knight','Sand Jester','Night Stag'];
+const beasts=NAMES.map((n,i)=>{const g=new THREE.Group();scene.add(g);const c=`hsl(${i*60},60%,55%)`;
+ mesh(ball(1),c,0,1.1,0,g);[-.5,.5].forEach(x=>{mesh(cone(.25,.8),'#fff',x,2.1,0,g);mesh(ball(.14),'#111',x*.7,1.35,.9,g)});
+ const[x,z]=spot(i*3+22);g.position.set(x,0,z);g.userData={n,i,back:0};return g});
+let hero=null;
+function begin(){if(hero)scene.remove(hero);hero=person(me.hair,me.coat);$('make').hidden=true;$('hud').hidden=$('pad').hidden=false;hud()}
+function hud(){items.forEach((m,i)=>m.visible=!me.cards.includes(i));$('who').textContent=`${me.name}  Lv ${me.level}  ${me.cards.length}/20 cards`}
+$('start').onclick=()=>{me={name:$('name').value.trim()||'Wanderer',hair:$('hair').value,coat:$('coat').value,style:+$('style').value,level:1,cards:[]};save();begin()};
+function give(i){me.cards.push(i);save();hud()}
+function book(){const b=$('book');b.hidden=!b.hidden;if(b.hidden)return;
+ b.innerHTML=`<h2>${me.cards.length===20?'Island complete!':'Card book'}</h2><div class="slots">${CARDS.map((n,i)=>me.cards.includes(i)?`<div class="has"><b>${i+1}</b><br>🃏<br>${n}</div>`:`<div>${i+1}<br>?</div>`).join('')}</div><p class="row"><button id="shut" class="go">Close</button><button id="again">New character</button></p>`;
+ $('shut').onclick=book;$('again').onclick=()=>{b.innerHTML='<p>Erase this character and all cards?</p><div class="row"><button id="yes">Erase</button><button id="no" class="go">Keep</button></div>';
+  $('yes').onclick=()=>{me=null;save();b.hidden=true;$('make').hidden=false;$('hud').hidden=$('pad').hidden=true};$('no').onclick=()=>{b.hidden=true}}}
+$('open').onclick=book;
+function meet(g){const lv=1+Math.floor(me.cards.length/3),hp=100+me.level*10+(me.style===2?30:0);
+ foe={g,hp:50+lv*18,max:50+lv*18,atk:8+lv*3,my:hp,myMax:hp,charge:0};$('fight').hidden=false;$('pad').hidden=true;$('foeName').textContent=g.userData.n;$('log').textContent='A wild challenger blocks your path.';
+ g.position.set(hero.position.x,0,hero.position.z-4);hero.rotation.y=Math.PI;g.rotation.y=0;stats()}
+function stats(){$('stats').textContent=`You ${Math.max(0,foe.my)}/${foe.myMax}  •  Foe ${Math.max(0,foe.hp)}/${foe.max}  •  Aura ${foe.charge}/3`;document.querySelector('[data-m=power]').disabled=foe.charge<3}
+function burst(at,color){for(let i=0;i<18;i++){const p=mesh(ball(.16),color,at.x,1.5,at.z),a=i/18*6.28;let t=0;const step=()=>{p.position.x+=Math.cos(a)*.12;p.position.z+=Math.sin(a)*.12;p.position.y+=.08-t*.005;if(++t<30)requestAnimationFrame(step);else scene.remove(p)};step()}}
+function end(text){const g=foe.g;g.userData.back=Date.now()+30000;g.visible=false;foe=null;$('fight').hidden=true;$('pad').hidden=false;$('who').textContent=text;setTimeout(hud,2500)}
+async function move(m){if(busy||!foe)return;if(m==='run')return end('You got away.');busy=true;const wait=()=>new Promise(r=>setTimeout(r,450));
+ let dmg=0;if(m!=='guard'){dmg=14+me.level*3+(me.style===0?5:0);if(m==='power'){dmg*=3;foe.charge=0}else foe.charge=Math.min(3,foe.charge+(me.style===3?2:1));
+  hero.position.z-=2;foe.hp-=dmg;burst(foe.g.position,['#f73','#4cf','#ba9','#cfa'][me.style]);if(me.style===1)foe.my=Math.min(foe.myMax,foe.my+6);await wait();hero.position.z+=2}
+ else foe.charge=Math.min(3,foe.charge+1);
+ $('log').textContent=dmg?`You deal ${dmg} damage.`:'You brace and gather aura.';stats();
+ if(foe.hp<=0){me.level++;const left=CARDS.map((n,i)=>i).filter(i=>!me.cards.includes(i)),won=left[Math.random()*left.length|0];if(won!==undefined)give(won);save();busy=false;return end(won===undefined?'Victory!':`Victory! You won ${CARDS[won]}.`)}
+ await wait();const hurt=Math.round(foe.atk*(m==='guard'?.3:1)*(me.style===2?.8:1));foe.my-=hurt;foe.g.position.z+=2;burst(hero.position,'#f46');await wait();foe.g.position.z-=2;$('log').textContent+=` ${foe.g.userData.n} hits for ${hurt}.`;stats();busy=false;
+ if(foe.my<=0)end('You fainted. Try again.')}
+document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>move(b.dataset.m));
+document.querySelectorAll('[data-k]').forEach(b=>{b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys[b.dataset.k]=1};b.onpointerup=b.onpointercancel=()=>keys[b.dataset.k]=0});
+onkeydown=e=>keys[e.key.toLowerCase()]=1;onkeyup=e=>keys[e.key.toLowerCase()]=0;
+let last=0;
+function loop(t){requestAnimationFrame(loop);const dt=Math.min(.05,(t-last)/1000);last=t;
+ items.forEach((m,i)=>{m.rotation.y=t/600+i});
+ if(hero&&me){const p=hero.position;
+  if(!foe&&$('book').hidden){const x=(keys.d||0)-(keys.a||0),z=(keys.s||0)-(keys.w||0);
+   if(x||z){const n=Math.hypot(x,z);p.x+=x/n*9*dt;p.z+=z/n*9*dt;hero.rotation.y=Math.atan2(x,z);const r=Math.hypot(p.x,p.z);if(r>40){p.x*=40/r;p.z*=40/r}}
+   items.forEach((m,i)=>{if(i<19&&m.visible&&Math.hypot(p.x-m.position.x,p.z-m.position.z)<1.3&&i%2===0)give(i)});
+   for(const g of beasts){g.visible=Date.now()>g.userData.back;if(g.visible&&Math.hypot(p.x-g.position.x,p.z-g.position.z)<2){meet(g);break}}}
+  items.forEach((m,i)=>m.visible=!me.cards.includes(i)&&i<19&&i%2===0);
+  cam.position.set(p.x+(foe?7:0),foe?5:9,p.z+(foe?4:12));cam.lookAt(p.x,1,p.z-(foe?2:0))}
+ else{cam.position.set(Math.sin(t/8000)*30,18,Math.cos(t/8000)*30);cam.lookAt(0,0,0)}
+ ren.render(scene,cam)}
+requestAnimationFrame(loop);if(me)begin();
+</script></body></html>
